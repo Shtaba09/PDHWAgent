@@ -1,0 +1,68 @@
+HARDWARE AGENT 1.5.4 — ФАЙЛИ ДЛЯ WINDOWS-ПК
+
+У цьому пакеті готові EXE, DLL, smartctl та drivedb.h вже лежать у Portable.
+Нижче — довідка для повторної збірки та оновлення залежностей.
+
+HWiNFO (необов'язкове джерело, починаючи з1.5.0): встановлюється окремо, має працювати у Sensors з увімкненим Shared Memory Support. Для цього провайдера нові DLL/драйвери біля EXE не потрібні. HWiNFO й ліцензійні ключі в пакет не включені. Чинна ліцензія має покривати використання на відповідних ПК. Інші джерела агента працюють і без HWiNFO.
+За бажанням агент запускає ваш HWiNFO EXE у Sensors/трей з успадкованими правами адміністратора; опція в налаштуваннях. Install-Autostart.ps1 має лежати поруч із HardwareAgent.exe для кнопок налаштування завдання Windows; скрипт включений до Portable і MSBuild output.
+
+1. ЗБЕРІТЬ ПРОЄКТ
+Visual Studio 2022 / Build Tools, .NET desktop development, .NET Framework 4.8 Targeting Pack.
+Відкрити HardwareAgent.sln → Release | x64 або запустити BUILD.cmd.
+NuGet САМ завантажить бібліотеки:
+- LibreHardwareMonitorLib 0.9.6
+  https://www.nuget.org/packages/LibreHardwareMonitorLib/0.9.6
+- Newtonsoft.Json 13.0.3
+  https://www.nuget.org/packages/Newtonsoft.Json/13.0.3
+та їхні транзитивні залежності (DiskInfoToolkit, HidSharp, System.* та інші).
+Ручне завантаження окремих DLL може дати несумісні версії. Копіюйте ВСЮ папку Agent\bin\x64\Release\net48 після успішної збірки.
+
+2. SMARTMONTOOLS
+Офіційний Windows-інсталятор smartmontools 7.5:
+https://sourceforge.net/projects/smartmontools/files/smartmontools/7.5/smartmontools-7.5.win32-setup.exe/download
+Сторінка файлів:
+https://sourceforge.net/projects/smartmontools/files/smartmontools/7.5/
+
+Після встановлення візьміть smartctl.exe із C:\Program Files\smartmontools\bin\
+(для деяких інсталяцій — Program Files (x86)).
+Покладіть його ПОРУЧ з HardwareAgent.exe.
+Якщо інсталяція має drivedb.h, покладіть його туди ж: він покращує розпізнавання моделей та значень SMART.
+Агент явно підключає drivedb.h через -B, якщо він лежить поряд зі знайденим smartctl.exe.
+Якщо bin smartmontools містить DLL, переносіть їх разом зі smartctl.exe.
+Як альтернатива, smartmontools можна залишити встановленим на кожному ПК — агент знайде його без копіювання.
+Для автоматичної упаковки використайте Prepare-Portable.ps1; він збере output і установлені файли smartmontools.
+
+3. ПРИКЛАД РОБОЧОЇ ПАПКИ
+HardwareAgent.exe
+HardwareAgent.exe.config
+LibreHardwareMonitorLib.dll
+Newtonsoft.Json.dll
+інші DLL/підпапки, створені NuGet/MSBuild
+smartctl.exe
+при наявності: drivedb.h та DLL smartmontools
+assets\ok.ico
+assets\attention.ico
+assets\fail.ico
+assets\unknown.ico
+assets\agent.ico
+
+4. ПАРОЛЬ НА СЕРВЕРІ
+Придумайте пароль; пробіли та українські літери підтримуються.
+Для тестового Debian-приймача:
+export HARDWARE_AGENT_REGISTRATION_PASSWORD='Мій пароль для ПК! 2026'
+python3 tools/dev_server.py --host 0.0.0.0 --port 8080
+Той самий пароль введіть у поле «Пароль реєстрації» агента.
+Після реєстрації персональний ключ генерується і зберігається автоматично.
+Пароль надсилається у UTF-8 JSON лише в запитах реєстрації, не в HTTP Bearer-заголовку і не в телеметрії.
+HTTP не шифрує передавання; для шифрування пароля і даних задайте HTTPS-адресу сервера.
+
+5. ЛІЦЕНЗІЇ ПРИ РОЗПОВСЮДЖЕННІ
+Копії/умови ліцензій залежностей треба зберігати. smartmontools — GPL, LibreHardwareMonitor/DiskInfoToolkit — MPL-2.0, Newtonsoft.Json — MIT; дивіться також ліцензії всіх транзитивних пакетів. smartctl у Portable перенесено з наданої користувачем збірки без змін; для оновлення використовуйте офіційне джерело вище.
+
+PAWNIO — ОБОВ’ЯЗКОВА ЗАЛЕЖНІСТЬ ДЛЯ ТЕМПЕРАТУР CPU/ПЛАТИ
+LibreHardwareMonitorLib використовує PawnIO для низькорівневого доступу. DLL NuGet і запуск адміністратора не замінюють установлення цього драйвера.
+Офіційний установник: https://github.com/namazso/PawnIO.Setup/releases/latest
+Установник 2.2.0 уже включений: drivers\PawnIO_setup.exe. MSBuild копіює всю папку drivers у збірку. Перший запуск пропонує встановлення; також є кнопка «Драйвер датчиків». Якщо установник просить перезапуск — перезапустіть ПК.
+Повністю закрийте агента через «Вийти» у треї та запустіть знову: бібліотека кешує стан драйвера при запуску.
+Включений установник запускається агентом тільки після згоди користувача. Витягнуті файли у drivers\extracted-x64 не встановлюються напряму.
+Якщо температура не з’явилася: «Діагностика датчиків» → sensor-diagnostics.txt; надішліть цей звіт для аналізу. У звіті є версія бібліотеки/драйвера, права, датчики і нативний GetReport.

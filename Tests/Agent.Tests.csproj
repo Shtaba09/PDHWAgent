@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net48</TargetFramework><PlatformTarget>x64</PlatformTarget><Platforms>x64</Platforms><LangVersion>7.3</LangVersion><AssemblyName>Agent.Tests</AssemblyName><StartupObject>Tests</StartupObject></PropertyGroup>
+ <ItemGroup><ProjectReference Include="../Agent/HardwareAgent.csproj" /><PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" /></ItemGroup>
+</Project>

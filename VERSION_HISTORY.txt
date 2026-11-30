@@ -1,0 +1,180 @@
+Hardware Agent 1.5.9 / Hardware Bot 1.1.3 / серверний патч availability-v159
+Дата: 18.10.2026, Europe/Kyiv.
+
+Ріст RAM зі слів користувача залишився повільним. Конкретний витік у процесі Windows не підтверджено: немає актуального дампа або тривалого профілю саме цього процесу. Читачі/SHM/WMI/HTTP/smartctl і межі знімків перевірені по коду; це не доказ відсутності витоку у нативній бібліотеці. Не стверджувати, що причина росту усунена. За дозволеним користувачем запасним варіантом додано перезапуск всього процесу кожні 24 години роботи.
+
+Агент:
+- Рішення за монотонним uptime, не за настінним часом: NTP/переведення годинника не створює циклів перезапуску. Якщо відкрито модальні налаштування або встановлюється оновлення, перезапуск відкладається.
+- Той самий підвищений EXE запускає допоміжний процес до завершення основного. Помічник перевіряє PID/шлях, чекає виходу старого процесу до60с і запускає новий у треї з успадкованими правами; мережевих команд/нового підвищення прав немає. Якщо попередній процес не завершився, новий не дублюється; помилка журналюється. Помилка старту самого помічника повторюється не частіше5хв.
+- ID, clientKey, пароль, сервер, вибір джерел, CRC/вентиляторні стани з файлів зберігаються. HWiNFO НЕ закривається, повторно використовується знайдений екземпляр. Інші додатки не чіпаються.
+- Зберігаються попередні правила SMART, незалежні джерела, відсутність оновлень таблиці в треї, перестворення читачів30хв та максимум2 компактні успішно підтверджені знімки. Базові дані спостережень CRC/зупинки вентилятора не є сирою історією телеметрії та потрібні правилам.
+
+Сервер (адитивний ServerBotPatch):
+- OFFLINE тільки після ПОНАД300с від останнього автентифікованого контакту, з точністю існуючого10-секундного maintenance. Час ПК/свіжість SMART не визначають втрату мережевого контакту. Стара телеметрія не змінює поточні показники здоров'я, але сам автентифікований контакт підтверджує присутність ПК.
+- Онлайн/офлайн мережевого контакту відділений від стану датчиків. Коротка пауза/щоденний перезапуск менше5хв НЕ породжує offline/online та не враховується в повторних зникненнях. Якщо агент не повернувся понад5хв — це реальна відсутність, про яку повідомляємо.
+- За3 окремі зникнення, кожне понад5хв, у ковзному вікні3600с — додаткова подія connection_flapping. Одне таке узагальнене повідомлення на ПК за годину; звичайні OFFLINE/ONLINE події лишаються. Постійна відсутність рахується один раз, а не кожен прохід maintenance.
+- Облік збережений у SQLite, працює після рестарту сервера, різні ПК не змішуються. Історія епізодів обмежена годиною. Старі вже оголошені OFFLINE стани не розсилаються повторно під час першого встановлення.
+- Події йдуть через існуючі права/групи/підписки/паузу оповіщень. Реєстрація й wire-схема агента не змінюються; старі агенти працюють. server/app.py та agent_updates.py залишаються на місці, новий API не потрібен. Патч змінює підтримані точки server/store.py й додає server/availability.py, не підміняє сервер тестовою копією.
+
+Бот:
+- Кнопки «Відкрити ПК» у НОВИХ сповіщеннях не закінчуються за24год: стабільний ключ, один запис на ПК/дію, без безмежного запису на кожну подію. Поточні права/вхід перевіряються при кожному натисканні.
+- Картка зі сповіщення з'являється внизу чату, а не непомітно змінює стару панель. Старі дійсні callback-кнопки ПК теж переносять відкриття вниз, коли це не поточна панель.
+- Telegram query is too old на підтвердженні натискання не обриває відкриття картки. Ключі дуже старих кнопок, які стара версія вже видалила, відновити неможливо; працюють нові сповіщення/звичайна навігація.
+
+Перевірки:203 C# checks проти скомпільованого EXE; тести сервера/бота включають регресії меню, груп, прав, SMART, SQLite, HTTP API і нові сценарії зв'язку та кнопок. Вбудовані manifest requireAdministrator, іконка й версія перевірені в PE. Реальна Windows-передача естафети між процесами через24год та тривалий тест RAM тут не виконані. Не видавати монотонну перевірку планувальника за24-годинний Windows soak.
+
+Оновлення: СПОЧАТКУ встановити ServerBotPatch/install.sh на Debian; потім опублікувати Publish/PDeskHardwareUpdate.zip у /home/hardware/HardwareAgentWin/PDeskHardwareUpdate.zip. Агент1.5.5+ отримає нову версію через існуючий API. Для ручного оновлення — Portable/update.cmd. Не скидати settings/default/ID. Не завантажувати повний HWAgent_159.zip замість update ZIP.
+
+Поточний розділ має пріоритет над історичними записами нижче.
+
+1.5.8 — 2026-10-17 Kyiv
+- Renew monitoring sources every30min under existing poll gate, close old reader before opening replacement; no app/externalHWiNFO restart. Refresh SMART cache. Preserve critical history/policy/identity/provider switches.
+- Retain only two acceptedEventId-confirmed bounded immutable status reports in RAM,120k each; no failed-send queue or raw SMART graphs. Clear on endpoint change/exit.
+- Reuse wire JSON contract resolver; memory log includes confirmed count/bytes and monitoring generation.197tests passed, nativeWindows soak not executed.
+
+1.5.7 — 2026-10-17 Kyiv
+- Add separate bounded immutable latest-only HardwareAgent.Details.v1 IPC report for password-authorized ProstoDesk. Legacy summary unchanged; no history/extra hardware polling.
+- Preserve1.5.6 memory/provider changes and automatic updates, requireAdministrator/icon.183checks passed.
+
+1.5.6 — 2026-10-16
+- Reuse HWiNFO snapshot buffer; remove per-poll full SMART JSON round-trip cloning.
+- No table/status rendering while hidden; reuse visible grid rows/cells; change tray icon only on state change.
+- Independent HWiNFO, LHM/PawnIO, HP WMI and smartctl switches; no automatic source suppression by HWiNFO presence. Lazy LHM initialization; preserve legacy native-only settings once on migration.
+- 30s memory log: private/working/managed, GC counts, kernel/GDI/USER handles, threads, active sources and HWiNFO buffer capacity/allocation count.
+- Keep automatic1.5.5 server update protocol, icon/admin manifest and NET48 x64.
+- Not claimed to prove the user's leak fixed without actual Windows memory log/soak.
+
+1.5.5 — 2026-10-16
+- HWiNFO-exclusive sensor mode with lazy native fallback; no parallel LHM/HP WMI when HWiNFO is present.
+- Current telemetry only; no persistent outbox writes/replay. One pending UI snapshot; no render while hidden.
+- Disable fallback LHM sensor history; bound catalog metadata, discard raw SMART for absent devices; release WMI/token/process resources.
+- Bounded smartctl stdout/stderr; process timeout + wait/drain cleanup; 5-minute memory diagnostics.
+- Automatic server-offered updates, authenticated API, SHA-256/ZIP/EXE validation, elevated installer, backup/rollback, settings/HWiNFO preservation.
+- Manual update check; first transition from older agents is manual. Additive server patch preserves bot and old API clients.
+- Windows icon/UAC and NET48 official reference assembly compatibility preserved.
+- Runtime RAM soak and Windows PowerShell installer execution require verification on real Windows.
+
+1.5.4 — 2026-10-16 — Виправлення вбудованого UAC-маніфесту
+- Підтверджено дефект збірок Portable1.4–1.5.3: джерело app.manifest містило requireAdministrator, але шлях генерації значків mcs не включав маніфест у готовий EXE. Наявність параметра компілятора не перевіряла результат.
+- Нативні ресурси тепер передаються одним .res: маніфест RT_MANIFEST24/ID1, група значка та7зображень, VersionInfo. Виконано повторну компіляцію, а не бінарне редагування EXE.
+- Пряма перевірка фінального PE: вбудований requireAdministrator/uiAccess=false, усі посилання групи значка коректні, зображення байт-у-байт збігаються з assets/agent.ico. Старий EXE до1.4 також пройшов цю перевірку.
+- tools/verify_exe_resources.py і make_native_resources.py включені для перевірки/відтворення. Windows MSBuild проєкт зберігає штатні ApplicationManifest/ApplicationIcon.
+- За побажанням користувача галочка запуску HWiNFO типово ввімкнена для нових налаштувань; явно збережений вимкнений запуск зберігається.
+- Версії EXE/вікон/контракту/маніфесту узгоджені1.5.4. 147 C# перевірок пройшли.
+- Реальний запуск UAC, Explorer icon cache та WinForms перевіряються на ПК користувача. Нових змін у правилах моніторингу, сервері чи боті немає.
+
+1.5.3 — 2026-10-16 — Локальний API загального стану для ProstoDesk
+- Named Pipe HardwareAgent.Status.v1: один UTF-8 JSON-рядок на підключення, локальне читання без TCP-порту. Read для локальних автентифікованих користувачів; NETWORK SID заборонено.
+- Загальний стан вибраних компонентів: OK/ATTENTION/ALERT/NO_DATA, час оновлення, лічильники. Понад60с без оновлення — NO_DATA. До першого знімка — NO_DATA.
+- Незалежний worker з обмеженням часу обміну; незмінний атомарний кеш без секретів і посилань на змінні дані оцінювача.
+- LOCAL_STATUS_API.md, C# клієнт інтеграції, Read-PC-Status.ps1 для Windows-перевірки. ProstoDesk і центральний сервер не змінено.
+- 147 C# перевірок; компіляція NET48 x64. Windows pipe/ACL/привілеї потрібно перевірити на ПК.
+
+1.5.2 — 2026-10-16 — Передналаштування для нових ПК
+- Файл default без розширення біля HardwareAgent.exe: JSON з полями server/password. Застосовується лише при створенні нових локальних налаштувань; наявні settings.json/резервна копія мають пріоритет.
+- На кожному ПК створюється власний ClientId; ім’я Windows залишається індивідуальним. ID/ClientKey із шаблону не імпортуються.
+- Пароль з default переноситься у штатне захищене DPAPI-поле settings.json. Шаблон не переписується і зберігає введений відкритий пароль.
+- Валідація JSON, типів полів, URL та розміру; повідомлення про помилки не містять вмісту шаблону. Порожній шаблон не задає сервер.
+- 134 C# перевірки, NET48 x64. Windows native sensors/HWiNFO не перевірялися тут. Сервер без змін.
+
+1.5.1 — 2026-10-16 — Запуск HWiNFO із підпапки x64
+- Порожній шлях: першим шукається x64\HWiNFO64.exe від папки HardwareAgent.exe; старі варіанти пошуку залишені як резервні.
+- Ручний шлях має пріоритет; відносний шлях рахується від папки агента. Для перенесення на інший ПК залишайте поле порожнім.
+- Галочка запуску HWiNFO більше не залежить від галочки читання Shared Memory.
+- INI налаштовується поряд із вибраним HWiNFO EXE, резервується перед зміною. Окремий файл ліцензування не змінюється.
+- У журналі успішного запуску записується шлях; помилка пошуку показує типове розташування.
+- Скорочено назви датчиків у головній таблиці та списках: HWiNFO без довгої назви групи/плати, HP без префікса; максимум56символів. Повна назва доступна у підказці таблиці й діагностиці, ID/телеметрія незмінні. Власні назви вентиляторів збережені.
+- 125 C# перевірки. Компіляція NET48 x64; фактичний запуск HWiNFO/Windows потребує перевірки на ПК.
+
+1.5.0 — 2026-10-16 — HWiNFO Shared Memory
+- Додано незалежний read-only провайдер HWiNFO через Global\HWiNFO_SENS_SM2 із штатним mutex. HWiNFO не постачається; на ПК має бути запущений Sensors із Shared Memory Support.
+- Формат V1/V2, змінні offsets/strides, UTF-8 українські назви, ID SensorID+SensorInst+ReadingID, обмеження розміру та перевірка меж. Власна реалізація parser; без додаткових DLL/драйверів.
+- Читаються RPM і фактичні температури; відсотки PWM, навантаження, напруги та Distance to TjMAX не імпортуються. S.M.A.R.T. групи HWiNFO не дублюють smartctl.
+- Вентилятори вибираються окремо; CPU роль підказується з original English labels. Температури HWiNFO лише після явного вибору, навіть коли старий агент мав режим «усі компоненти».
+- Налаштування «Читати HWiNFO Shared Memory», кнопка HWiNFO для hwinfo-diagnostics.txt. Якщо джерело зникло/неактивне/застаріло понад30с, показники недоступні; це не нуль RPM. При появі джерела читання відновлюється без перезапуску агента.
+- Перевірка сумарної кількості вибраних компонентів/датчиків перед збереженням (до128 за контрактом сервера). Помилки збереження вентиляторів показуються у вікні.
+- Додано запуск HWiNFO разом з агентом за галочкою/шляхом EXE. Вже запущений екземпляр поточного сеансу не дублюється. Перед новим запуском INI резервується; SensorsOnly/мінімізація/Shared Memory задаються зі збереженням інших опцій і кодування. Підвищені права успадковуються від агента.
+- Кнопки автозапуску Windows встановлюють/видаляють завдання Hardware Agent: поточний адміністративний користувач, AtLogOn, Interactive, Highest, IgnoreNew. Install-Autostart.ps1 включено у Portable та MSBuild output. Паролі Windows не зберігаються. Автозапуск HWiNFO типово вимкнений до вибору користувачем.
+- Server1.2.0 і schemaVersion1 без змін. Усі правила CRC/SSD/SMART/latched fan reset та HP WMI залишаються.
+- 118 C# перевірок (33 нові для Shared Memory та17 для startup/INI). Наскрізний тест binary snapshot -> parser/evaluator/wire -> незмінений HTTP API1.2.0/ACK/картка бота; застарілі дані стають NoData.
+- Реальний HWiNFO8.54.6090/Windows Shared Memory, Task Scheduler/підвищення прав, WinForms та фізичні датчики в середовищі збірки не перевірялися; потрібна перевірка на ПК користувача.
+
+1.4.1 — 2026-10-16 — HP WMI та додаткові джерела вентиляторів
+- Додано HP WMI NumericSensor: CPU/корпусні/PSU RPM, стабільні ID за InstanceName, один доступний клас замість дублювання класів HP.
+- Not Present, неактивні та недійсні датчики повертають NULL; показник масштабується через UnitModifier. Температурні датчики HP не дублюються як вентилятори.
+- CPU FAN підказується з назви HP, вибір контролю залишається за користувачем. У таблиці налаштувань показано доступність датчика.
+- Увімкнено підтримувані LHM controller/PSU джерела. Незалежний HP WMI працює і при помилці відкриття LHM; невдале виявлення повторюється з паузою.
+- Діагностика містить HP WMI та стани/одиниці; збережені події вентилятора й правила 1.4.0 не скидаються оновленням.
+- Сервер 1.2.0 / schemaVersion1 без змін. Нових Dell/Lenovo/ASUS/EC-модулів у цій версії немає.
+- 68 C# перевірок (18 нових) і наскрізний HP HTTP/ACK/картка бота пройшли. Windows WMI, фізичні вентилятори та WinForms потребують перевірки на ПК користувача.
+
+HARDWARE AGENT — VERSION HISTORY
+
+1.4.0 — 2026-10-15 — SMART duplicate fix / weekly CRC / selected fans
+- Userqueue83/83 rejected duplicate physical SamsungSSD discoveredvia/dev/sda and/dev/csmi0,3. DeduplicatebyexactcomponentID(serial+model), metricunion/newestvalidread, preservealternaterawreports/differentserials.
+- Normalizeoldoutboxonread only, preserveEventId/ClientId/time; up to100ACKedentries/cycle. No deletingunconfirmedqueue. Actual83packets passschema+HTTP200/ACKreplay.
+- CRCinitial/stableOK, increaseAttentionfor7days (persisted), noCRCAlert. SSDremaining<60Attention,<20Alert (strictboundaries60OK/20Attention), newwear defaults40/80.
+- ImmediatecriticalSMARTmedia/pending/uncorrectable plusrecognizedvendorprogram/erase/reporteduncorrectable/endtoendandwhen_failednow. UnknownattributeIDs notblindlymappedascritical.
+- FanRPMcatalog/selection/aliases/manualCPUrole and1min..168hthreshold(default3h);zeroAttention, CPUobservedzerotime>=thresholdAlert. Missing/offlineexcluded, events/timepersisted, recoverydoesnotautoclearlatch.
+- Localmanualreset and servercommandtoken appliedonce; resetwhilezerorewarns/restartsCPUtimer. Minimalserver1.2.0/botresetbuttonneeded; majorbotUIreworkdeferred.
+- HTTPerrorsnowshowendpoint/status/validationfieldtypes, knownrepeatIDerrors, notcredentials/input. LabelsAlert. Officialnet48refsbuildx64, includedDLLs/driver/smartctl unchangedfromuserbuild.
+-50C#checks/43Pythonregressions/realHTTPsmoke/actual83queuereplaypassed. NativeWindowssensors/fans/WinForms notrunhere.
+
+1.3.1 — 2026-10-14
+- Exclude CPU Distance to TjMax from temperature telemetry/UI/alerts. Raw diagnostics still retain all native sensors. User G4620 actual33C, headroom67/70C must not be treated as temperatures.
+- Windows build/hardware verification pending; server regression validates old-agent compatibility.
+
+1.3.0 — 2026-10-13 — PawnIO: перший запуск та включений установник
+- Включено наданий PawnIO_setup.exe 2.2.0 без змін та витягнуті x64 INF/SYS/CAT для перегляду.
+- Пропозиція встановлення при першому запуску за відсутності драйвера, до ініціалізації LibreHardwareMonitor.
+- Згода запускає оригінальний установник з -install; відмова зберігається окремо від налаштувань клієнта.
+- Невдале/скасоване встановлення допускає повторну пропозицію наступного запуску. Уже встановлений драйвер пропускає пропозицію.
+- Кнопка «Драйвер датчиків» для ручної повторної спроби; після неї потрібно перезапустити агента.
+- SHA256 перевірка включеного установника перед запуском, перевірка коду завершення та наявності запису встановлення. Код 3010 повідомляє про потребу перезавантаження ПК.
+- drivers автоматично копіюється у output/portable; версії в UI, EXE, маніфесті й API: 1.3.0.
+- Не застосовується unrestricted/silent, автоматичне перезавантаження чи зміна захисту Windows.
+- Windows-збірка та фізична перевірка драйвера у цьому середовищі не виконувалися.
+
+1.2.1 — 2026-10-14 — CPU temperature / PawnIO diagnostics
+- User reports no CPU temperature on Intel i7-4800MQ. Root cause on that PC is not yet proven.
+- Corrected missing PawnIO installation dependency in README/DEPENDENCIES. Signed driver installer is separate from copying NuGet DLLs; require restart of agent after install.
+- Detect PawnIO installed version from official uninstall registry entry; preserve unknown-temperature reason in Metric.UnavailableReason.
+- Add sensor-diagnostics.txt once per minute: library/driver version, admin state, sensor values and library GetReport when available.
+- Add UI «Діагностика датчиків»; driver hint included in status line.
+- No substitute of ACPI thermal-zone temperature for actual CPU package/core temperature. No automatic changes to Windows protection.
+- Static checks/receiver tests only; user must install driver and verify on actual Haswell CPU.
+
+1.2.0 — 2026-10-14 — Пароль реєстрації та упаковка
+- UI: «Пароль реєстрації» замість «Ключ реєстрації»; довільний текст, українські літери і пробіли. Пробіли пароля не обрізаються.
+- Реєстрація передає registrationPassword у UTF-8 JSON. HTTP Bearer використовується тільки для автоматичного персонального clientKey.
+- Debian-приймач: HARDWARE_AGENT_REGISTRATION_PASSWORD; порівняння пароля за UTF-8 bytes; legacy VHA_ENROLLMENT_TOKEN лишається як fallback лише для конфігурації сервера.
+- Внутрішнє поле EnrollmentToken у settings.json залишене для сумісності з уже збереженими DPAPI налаштуваннями. Це поле тепер є паролем користувача; не перейменовувати без міграції.
+- smartctl.exe шукається спочатку поруч з HardwareAgent.exe, потім tools і штатні Program Files.
+- drivedb.h поруч зі smartctl.exe явно застосовується через -B. Файли tools/smartctl.exe і tools/drivedb.h, якщо додані до збірки, копіюються поруч з EXE.
+- CopyLocalLockFileAssemblies=true для перенесення залежностей. Prepare-Portable.ps1 копіює ВСЮ збірку й встановлені файли smartmontools у нову папку.
+- DEPENDENCIES.txt: точний офіційний Windows-пакет smartmontools, бібліотеки NuGet, розкладка робочої папки, пароль сервера і ліцензії.
+- Доданий цей VERSION_HISTORY.txt; оновлений INFO_FOR_AI.txt.
+- Перевірки: 5 Python HTTP/SQLite інтеграційних тестів успішно; UTF-8 пароль, неправильний пароль, повторна реєстрація по clientKey, ідемпотентна телеметрія, повний SMART-звіт.
+- Windows/C# build, 21 C# regression checks і фізичні датчики у середовищі створення НЕ запускалися.
+
+1.1.0 — 2026-10-14 — Компактна таблиця та повний SMART
+- Нейтральна назва Hardware Agent, HardwareAgent.exe і ProgramData\HardwareAgent.
+- Один рядок на компонент; температури та один CPU Total. Навантаження ядер/GPU, RPM і напруги не збираються.
+- Показник диска: залишковий ресурс 100 − percentage_used/endurance_used, або VALUE явно розпізнаного SATA показника ресурсу.
+- Для HDD/невідомих моделей немає вигаданого відсотка; показується статус SMART.
+- Клік на диск: всі ATA-атрибути VALUE/WORST/THRESH/RAW, всі поля звіту, JSON/експорт.
+- Поле smart у телеметрії містить healthPercent/healthBasis/attributes/raw для наступного Telegram drill-down.
+- Окремий статус SMART може бути FAIL навіть при 95% залишкового ресурсу.
+- 4 тести референсного приймача; 21 C#-перевірка підготовлена для Windows.
+
+1.0.0 — 2026-10-14 — Перша версія агента
+- Windows 10/11, WinForms .NET Framework 4.8 x64, фоновий моніторинг і трей.
+- LibreHardwareMonitorLib 0.9.6 і smartctl JSON.
+- Налаштування імені/сервера/компонентів, постійний ClientId.
+- Температурні правила, SMART помилки/знос, локальний кеш політики, історичні базові лічильники.
+- Клієнтський outbound HTTP(S), API v1, персональний ключ, CurrentUser DPAPI.
+- Дискова черга до 5000 знімків / 20 МіБ, повтори до acceptedEventId.
+- Іконки-щит: OK / ATTENTION / FAIL / NoData. Автозапуск при вході через планувальник.
+- Python stdlib/SQLite dev_server.py, тести, документація. Telegram-бот і production Debian-сервер — наступний етап.
+
+1.6.0 / 2026-10-20: independent ProstoDesk update channel, DPAPI companion settings; local/bot monitoring configuration and daily restart retained.

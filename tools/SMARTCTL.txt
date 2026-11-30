@@ -1,0 +1,8 @@
+Для SMART встановіть офіційний smartmontools для Windows:
+https://www.smartmontools.org/
+https://sourceforge.net/projects/smartmontools/files/smartmontools/
+Також можна покласти smartctl.exe та drivedb.h поруч з HardwareAgent.exe. Агент знаходить C:\Program Files\smartmontools\bin\smartctl.exe автоматично.
+Альтернатива: покладіть smartctl.exe у цю папку ПЕРЕД збіркою; проєкт скопіює його поруч з EXE.
+Для портативного розповсюдження додавайте ліцензію GPL smartmontools та його вихідний код/належну пропозицію вихідного коду згідно з ліцензією.
+Агент виконує тільки читання: --scan-open -j та -x -j. Не запускає тести, не змінює SMART і не записує на диски.
+Без smartctl диски залишаються у списку, але SMART буде «Немає даних».
